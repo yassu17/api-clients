@@ -1,28 +1,28 @@
-name: CI(api-clients): SonarCloud + tests
+name: CI - api-clients
 
 on:
   push:
-    branches: ["**"]
+    branches:
+      - '**'
   pull_request:
-
-permissions:
-  contents: read
 
 jobs:
   test-analyze:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # utile pour SonarCloud
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: "pip"
+          python-version: '3.12'
+          cache: 'pip'
 
       - name: Install dependencies
         run: |
@@ -30,7 +30,6 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-cov
 
-      # ✅ ICI on donne des valeurs sûres pour éviter l'erreur "Empty host"
       - name: Tests + coverage (unit only)
         env:
           MONGO_URI: mongodb://127.0.0.1:27017
@@ -39,16 +38,14 @@ jobs:
           JWT_ALGORITHM: HS256
           RABBITMQ_URL: amqp://guest:guest@localhost/
         run: |
-          pytest --maxfail=1 --disable-warnings \
-                 --cov=app --cov-report=xml \
-                 -m "not integration"
+          pytest --maxfail=1 --disable-warnings --cov=app --cov-report=xml -m "not integration"
 
       - name: SonarCloud Scan
         uses: SonarSource/sonarcloud-github-action@v2
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
-      - name: Upload coverage.xml (artifact)
+      - name: Upload coverage.xml
         if: always()
         uses: actions/upload-artifact@v4
         with:
