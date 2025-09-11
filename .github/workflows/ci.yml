@@ -9,8 +9,19 @@ on:
 jobs:
   test-analyze:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+
+    # Démarre MongoDB pour les tests
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        # Healthcheck du conteneur (optionnel mais utile)
+        options: >-
+          --health-cmd="mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
 
     steps:
       - name: Checkout
@@ -30,15 +41,38 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-cov
 
+      # Attendre que Mongo soit réellement accessible
+      - name: Wait for Mongo to be ready
+        run: |
+          python - <<'PY'
+          import time, sys
+          from pymongo import MongoClient
+          uri = "mongodb://127.0.0.1:27017"
+          for i in range(60):
+              try:
+                  MongoClient(uri, serverSelectionTimeoutMS=500)\
+                      .admin.command("ping")
+                  print("Mongo is up")
+                  sys.exit(0)
+              except Exception as e:
+                  print(f"Waiting for Mongo... ({i+1})", e)
+                  time.sleep(1)
+          print("Mongo did not start in time")
+          sys.exit(1)
+          PY
+
       - name: Tests + coverage (unit only)
         env:
+          # La base de test locale fournie par le service Mongo
           MONGO_URI: mongodb://127.0.0.1:27017
           DATABASE_NAME: test_clients_db
           JWT_SECRET: ci-secret
           JWT_ALGORITHM: HS256
           RABBITMQ_URL: amqp://guest:guest@localhost/
         run: |
-          pytest --maxfail=1 --disable-warnings --cov=app --cov-report=xml -m "not integration"
+          pytest --maxfail=1 --disable-warnings \
+                 --cov=app --cov-report=xml \
+                 -m "not integration"
 
       - name: SonarCloud Scan
         uses: SonarSource/sonarcloud-github-action@v2
